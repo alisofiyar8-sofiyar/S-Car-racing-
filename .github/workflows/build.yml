@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
@@ -11,22 +11,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project
-        run: unzip -o project.zip
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '17'
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.7
+          gradle-version: '8.7'
+
+      - name: Find the project (unzip project.zip if it is there)
+        run: |
+          if [ -f project.zip ]; then
+            rm -rf work && mkdir work
+            unzip -q project.zip -d work
+            ROOT=$(dirname "$(find work -maxdepth 3 -name settings.gradle.kts | head -1)")
+          else
+            ROOT=.
+          fi
+          VER=$(grep -m1 versionName "$ROOT/app/build.gradle.kts" | sed 's/[^0-9.]//g')
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          echo "Building version $VER from $ROOT"
+          echo "### Building version $VER" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: cd "$ROOT" && gradle assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SCarRacing-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: ${{ github.event.repository.name }}-v${{ env.VER }}-APK
+          path: ${{ env.ROOT }}/app/build/outputs/apk/debug/*.apk
